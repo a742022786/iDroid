@@ -2661,8 +2661,9 @@ rw_cloudd_normalize_persona_str(
 static inline __attribute__((unused)) bool
 rw_cloudd_host_should_disable_http3(const char *host)
 {
-	static const char k_suffix[] = "icloud-content.com";
-	const size_t k_suf_len = sizeof(k_suffix) - 1u;
+	static const char k_suffixes[] =
+	    "icloud-content.com\0"
+	    "icloud-content.com.cn";
 	if (host == NULL || host[0] == '\0') {
 		return false;
 	}
@@ -2673,9 +2674,6 @@ rw_cloudd_host_should_disable_http3(const char *host)
 	/* Trim at most one trailing FQDN dot. */
 	if (len > 0u && host[len - 1u] == '.') {
 		len--;
-	}
-	if (len < k_suf_len) {
-		return false;
 	}
 	/* Reject leading dot, double dots, or non-hostname delimiters. */
 	if (host[0] == '.') {
@@ -2694,16 +2692,27 @@ rw_cloudd_host_should_disable_http3(const char *host)
 			return false;
 		}
 	}
-	size_t off = len - k_suf_len;
-	for (size_t i = 0u; i < k_suf_len; i++) {
-		if (rw_dd_ascii_tolower((unsigned char)host[off + i]) != (unsigned char)k_suffix[i]) {
-			return false;
+	const char *suffix = k_suffixes;
+	const size_t suffixes_len = sizeof(k_suffixes) - 1u;
+	while (suffix < k_suffixes + suffixes_len) {
+		const size_t suffix_len = strlen(suffix);
+		if (len >= suffix_len) {
+			const size_t off = len - suffix_len;
+			bool equal = true;
+			for (size_t i = 0u; i < suffix_len; i++) {
+				if (rw_dd_ascii_tolower((unsigned char)host[off + i]) !=
+				    (unsigned char)suffix[i]) {
+					equal = false;
+					break;
+				}
+			}
+			if (equal && (off == 0u || host[off - 1u] == '.')) {
+				return true;
+			}
 		}
+		suffix += suffix_len + 1u;
 	}
-	if (off == 0u) {
-		return true;
-	}
-	return host[off - 1u] == '.';
+	return false;
 }
 
 /*
@@ -3104,12 +3113,18 @@ rw_url_is_icloud_host(const char *url)
 			return false;
 		}
 	}
-	if (strcmp(host, "icloud.com") == 0) {
+	if (strcmp(host, "icloud.com") == 0 || strcmp(host, "icloud.com.cn") == 0) {
 		return true;
 	}
 	static const char k_suf[] = ".icloud.com";
 	const size_t suflen = sizeof(k_suf) - 1u;
-	return hlen > suflen && strcmp(host + (hlen - suflen), k_suf) == 0;
+	if (hlen > suflen && strcmp(host + (hlen - suflen), k_suf) == 0) {
+		return true;
+	}
+	/* Apple serves iCloud China accounts from the parallel .com.cn tree. */
+	static const char k_cn_suf[] = ".icloud.com.cn";
+	const size_t cn_suflen = sizeof(k_cn_suf) - 1u;
+	return hlen > cn_suflen && strcmp(host + (hlen - cn_suflen), k_cn_suf) == 0;
 }
 
 static inline __attribute__((unused)) bool
