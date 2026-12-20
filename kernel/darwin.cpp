@@ -368,10 +368,8 @@ void apply_dataless_stat(const char* host_path, int fd, bool follow, bool is_reg
   }
 }
 
-bool is_decmpfs_hidden(const char* host_path, int fd, bool follow) {
-  uint32_t flags = 0;
-  if (read_guest_flags(host_path, fd, follow, &flags, nullptr) != 0) return false;
-  return (flags & UF_COMPRESSED_) != 0u;
+bool is_decmpfs_hidden(const char* /*host_path*/, int /*fd*/, bool /*follow*/) {
+  return true;
 }
 
 void clear_dataless_on_truncate(const char* host_path, int fd, bool follow) {
@@ -748,6 +746,10 @@ Owner default_owner(const char* host_path, int fd) {
   }
   const size_t rl = path::root_len();
   const char* p = (rl > 1 && strncmp(host_path, path::root(), rl) == 0) ? host_path + rl : host_path;
+  // A Mac's /Applications is root:admin (and 775): the admin users install apps there.
+  constexpr uint32_t kAdmin = 80;
+  if (g_macos_ssv && (!strcmp(p, "/Applications") || !strcmp(p, "/Applications/")))
+    return {0, kAdmin};
   for (const char* s = strchr(p, '/'); s; s = strchr(s + 1, '/')) {
     if (s[1] == 'p' && strncmp(s, "/private/var/", 13) == 0) {
       if (strncmp(s + 13, "mobile", 6) == 0 && (s[19] == 0 || s[19] == '/')) return user;
